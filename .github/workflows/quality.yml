@@ -77,10 +77,15 @@ jobs:
         with:
           name: test-reports
 
+            # My runner is a Windows PC, so this step uses Windows PowerShell
       - name: Point the coverage report at this workspace
-        shell: bash
-        run: sed -i.bak "s#__WORKSPACE__#${GITHUB_WORKSPACE}#g" coverage.xml test-results.xml
-
+        shell: powershell
+        run: |
+          $ws = $env:GITHUB_WORKSPACE -replace '\\', '/'
+          foreach ($f in 'coverage.xml', 'test-results.xml') {
+            $path = (Resolve-Path $f).Path
+            [IO.File]::WriteAllText($path, [IO.File]::ReadAllText($path).Replace('__WORKSPACE__', $ws))
+          }
       # sonar.qualitygate.wait=true makes the scanner wait for the gate result
       # and fail this job when the gate is red -> the pipeline fails.
       - name: SonarQube analysis and quality gate
