@@ -1,0 +1,2 @@
+# Image-scan findings accepted on purpose. Every line needs a reason, an issue and a review date.
+# Format: CVE-ID   # reason, BUG-XX issue link, review by YYYY-MM-DD

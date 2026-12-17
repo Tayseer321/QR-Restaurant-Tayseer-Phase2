@@ -24,3 +24,8 @@ node_modules/
 .phpunit.cache/
 coverage/
 .phpunit.result.cache
+
+# CI reports
+coverage.xml
+test-results.xml
+*.bak

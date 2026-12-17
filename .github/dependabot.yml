@@ -1,0 +1,24 @@
+# Supply-chain security: weekly update PRs for PHP packages, the Docker base image and the Actions
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels: ["type: dependency"]
+    commit-message:
+      prefix: "build"
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels: ["type: dependency"]
+    commit-message:
+      prefix: "build"
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels: ["type: dependency"]
+    commit-message:
+      prefix: "ci"

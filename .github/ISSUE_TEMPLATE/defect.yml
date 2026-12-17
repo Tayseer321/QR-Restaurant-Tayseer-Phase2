@@ -1,0 +1,69 @@
+name: Defect report (BUG)
+description: Report a defect found in testing, review or SonarQube (SQA plan section 9)
+title: "BUG: "
+labels: ["type: defect", "status: new"]
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: Related requirement / test case
+      placeholder: "FR-02 / QR-03 / TC-07"
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - "Critical - system unusable, data loss, security breach, wrong bill"
+        - "High - main feature broken, no workaround"
+        - "Medium - feature works with a workaround"
+        - "Low - cosmetic or minor"
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Suggested priority
+      options: ["P1 Urgent", "P2 High", "P3 Medium", "P4 Low"]
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Found by
+      options: ["Unit / integration test", "Manual / system test", "Code review", "SonarQube", "Trivy / Dependabot", "User"]
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open index.php?table=...\n2. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "docker compose, commit abc123, Chrome 131 on Android"
+  - type: input
+    id: verifier
+    attributes:
+      label: Fix verified by (in Retest)
+      description: The reporter or the reviewer verifies the fix, never the person who fixed it
+      placeholder: "@reporter"
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence (screenshot, log, SonarQube link)

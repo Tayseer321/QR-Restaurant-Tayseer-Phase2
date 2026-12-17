@@ -1,4 +1,6 @@
 # Local environment: PHP web server, MySQL database and phpMyAdmin.
+# Quality services (profile "quality"): SonarQube Community Build + PostgreSQL.
+#   docker compose --profile quality up -d     -> app + SonarQube on http://localhost:9000
 services:
   web:
     build:
@@ -51,5 +53,57 @@ services:
     environment:
       PMA_HOST: db
 
+  # ---- Quality toolchain (SQA plan 10, set-up A) ----
+  sonarqube:
+    image: sonarqube:community
+    container_name: qr-sonarqube
+    restart: unless-stopped
+    profiles: ["quality"]
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    ports:
+      - "9000:9000"
+    # Elasticsearch inside SonarQube refuses to start with fewer open files
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: ${SONAR_DB_USER:-sonar}
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD}
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  sonar-db:
+    image: postgres:17
+    container_name: qr-sonar-db
+    restart: unless-stopped
+    profiles: ["quality"]
+    environment:
+      POSTGRES_USER: ${SONAR_DB_USER:-sonar}
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD}
+      POSTGRES_DB: sonar
+    volumes:
+      - sonar_postgresql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SONAR_DB_USER:-sonar} -d sonar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   mysql_data:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  sonar_postgresql:
