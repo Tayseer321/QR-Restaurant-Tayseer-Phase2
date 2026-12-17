@@ -1,0 +1,42 @@
+name: Change request (CR)
+description: Request a change to requirements, design, code or the toolchain (SQA plan 6.3)
+title: "CR: "
+labels: ["type: change-request", "status: new"]
+body:
+  - type: dropdown
+    id: reason
+    attributes:
+      label: Reason for the change
+      options:
+        - "Phase 1 feedback"
+        - "New or changed requirement"
+        - "Toolchain / process improvement"
+        - "Defect prevention (corrective action)"
+    validations:
+      required: true
+  - type: input
+    id: feedback
+    attributes:
+      label: Phase 1 feedback item (if any)
+      placeholder: "F-03: quality gate thresholds missing"
+  - type: textarea
+    id: description
+    attributes:
+      label: Requested change
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact analysis
+      description: Configuration items affected, risks (R-XX), objectives (QR-XX), effort
+      placeholder: "CIs: .github/workflows/quality.yml\nRisk: R-03\nEffort: 1 h"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: "- Pipeline fails when coverage on new code < 70%"
+    validations:
+      required: true

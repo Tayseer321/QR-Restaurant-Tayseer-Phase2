@@ -1,0 +1,164 @@
+# CI quality pipeline (Phase 2, SQA plan section 10).
+# build -> unit tests + coverage -> SonarQube analysis -> quality gate -> docker build + Trivy scan.
+# Any failed job turns the commit or pull request red, and branch protection blocks the merge.
+#
+# SonarQube set-up A: SonarQube Community Build runs in Docker on my own machine, so the
+# "sonarqube" job runs on a self-hosted runner on that machine (label: sonarqube).
+name: quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Read-only token by default; jobs ask for more only when they need it
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Stage 1 + 2: build and unit tests with coverage (GitHub-hosted runner)
+  build-test:
+    name: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0              # full history, SonarQube needs blame data
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'          # same version as the Docker image
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Check PHP syntax
+        run: find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Unit tests with coverage
+        run: php -d pcov.directory=. vendor/bin/phpunit --log-junit test-results.xml --coverage-clover coverage.xml
+
+      # The report holds absolute paths of this runner. Replace them with a marker
+      # so the SonarQube job (another machine) can put its own path back.
+      - name: Make the coverage report portable
+        run: sed -i "s#${GITHUB_WORKSPACE}#__WORKSPACE__#g" coverage.xml test-results.xml
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            coverage.xml
+            test-results.xml
+          retention-days: 14
+
+  # Stage 3 + 4: SonarQube analysis and quality gate (self-hosted runner next to SonarQube)
+  sonarqube:
+    name: sonarqube
+    needs: build-test
+    runs-on: [self-hosted, sonarqube]
+    # Never run code from a fork on my own machine
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-reports
+
+      - name: Point the coverage report at this workspace
+        shell: bash
+        run: sed -i.bak "s#__WORKSPACE__#${GITHUB_WORKSPACE}#g" coverage.xml test-results.xml
+
+      # sonar.qualitygate.wait=true makes the scanner wait for the gate result
+      # and fail this job when the gate is red -> the pipeline fails.
+      - name: SonarQube analysis and quality gate
+        uses: SonarSource/sonarqube-scan-action@v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  # Stage 5: Docker image build and vulnerability scan (GitHub-hosted runner)
+  docker-scan:
+    name: docker-scan
+    needs: build-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write        # upload the Trivy report to the Security tab
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Trivy action is pinned to a full commit SHA, not a tag: a tag can be moved
+      # to other code, a commit SHA cannot (supply-chain protection).
+      - name: Build the application image
+        run: docker build -t qr-restaurant:${{ github.sha }} .
+
+      - name: Trivy report (all severities, shown in the Security tab)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: qr-restaurant:${{ github.sha }}
+          format: sarif
+          output: trivy.sarif
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+
+      - name: Trivy gate (fail on CRITICAL or HIGH with a fix)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: qr-restaurant:${{ github.sha }}
+          format: table
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+  # Pull requests only: block new dependencies with known vulnerabilities
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
+  # Pull requests only: the PR title becomes the squash commit, so it must follow Conventional Commits
+  commit-convention:
+    name: commit-convention
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|test|refactor|ci|build|chore|perf|style|revert)(\([a-z0-9-]+\))?!?: .{3,72}$'
+          echo "Title: $TITLE"
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "OK: Conventional Commits"
+          else
+            echo "::error::PR title must look like 'feat(cart): add tip option' (Conventional Commits)"
+            exit 1
+          fi

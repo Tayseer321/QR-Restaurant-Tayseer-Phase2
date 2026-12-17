@@ -1,0 +1,14 @@
+# CODEOWNERS = change control board (SQA plan 6.3). A code owner must approve changes to their paths.
+# Replace the handles with real GitHub usernames before enabling "Require review from Code Owners".
+# The author cannot approve their own PR, so every path lists a group member too.
+
+*                               @Tayseer321 @Osama-2005
+
+# Quality toolchain: changes here change how the plan is enforced
+/.github/                       @Tayseer321 @Osama-2005
+/sonar-project.properties       @Tayseer321 @Osama-2005
+/Dockerfile                     @Tayseer321 @Osama-2005
+/docker-compose.yml             @Tayseer321 @Osama-2005
+
+# Database contract shared with the other members (integration in Phase 3)
+/database/                      @Tayseer321 @Osama-2005
